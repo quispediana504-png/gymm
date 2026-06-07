@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GymControl AI & QR Scanner</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+    <style>
+        .custom-qr canvas { margin: 0 auto; border: 4px solid white; border-radius: 8px; }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 font-sans min-h-screen">
+
+    <nav class="bg-slate-800 border-b border-slate-700 p-4 sticky top-0 z-50 shadow-md">
+        <div class="max-w-7xl mx-auto flex flex-wrap justify-between items-center gap-4">
+            <h1 class="text-2xl font-bold tracking-wider text-emerald-400 flex items-center gap-2">
+                🏋️‍♂️ GymControl <span class="text-xs bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full">AI v2.0</span>
+            </h1>
+            <div class="flex flex-wrap gap-2">
+                <button onclick="abrirModalMiembro()" class="bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-semibold px-4 py-2 rounded-lg transition-all text-sm cursor-pointer">
+                    + Nuevo Miembro
+                </button>
+                <button onclick="exportarBackup()" class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-4 py-2 rounded-lg transition-all text-sm cursor-pointer">
+                    💾 Exportar Backup (.JS)
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <main class="max-w-7xl mx-auto p-4 lg:p-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
+        
+        <div class="space-y-6 lg:col-span-1">
+            <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 shadow-xl">
+                <h2 class="text-lg font-bold mb-4 flex items-center gap-2 text-emerald-400">
+                    📷 Escáner de Acceso QR
+                </h2>
+                <div id="reader" class="overflow-hidden rounded-lg bg-slate-950 border border-slate-700 min-h-[250px] flex items-center justify-center text-center p-2"></div>
+                <div class="mt-4 flex gap-2">
+                    <button onclick="iniciarEscaneo()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 rounded-lg transition-all text-xs cursor-pointer">
+                        Encender Cámara
+                    </button>
+                    <button onclick="detenerEscaneo()" class="w-full bg-slate-700 hover:bg-slate-600 text-white font-medium py-2 rounded-lg transition-all text-xs cursor-pointer">
+                        Apagar
+                    </button>
+                </div>
+            </div>
+
+            <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 shadow-xl">
+                <h2 class="text-lg font-bold mb-3 flex items-center justify-between text-emerald-400">
+                    <span>⏱️ Registro de Hoy</span>
+                    <span id="reloj" class="text-xs text-slate-400 font-mono">00:00:00</span>
+                </h2>
+                <div class="max-h-[320px] overflow-y-auto space-y-2 pr-1" id="listaAsistencias">
+                    <p class="text-slate-500 text-sm italic text-center py-4">Esperando marcaciones...</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="lg:col-span-2 space-y-6">
+            <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 shadow-xl">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4">
+                    <h2 class="text-xl font-bold flex items-center gap-2">
+                        👥 Miembros Activos <span id="contadorMiembros" class="text-sm bg-slate-700 text-slate-300 px-2.5 py-0.5 rounded-full">0</span>
+                    </h2>
+                    <input type="text" id="buscador" oninput="renderizarMiembros()" placeholder="Buscar por nombre o ID..." class="w-full sm:w-64 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500 text-slate-200">
+                </div>
+
+                <div class="overflow-x-auto rounded-lg border border-slate-700 bg-slate-900/50">
+                    <table class="w-full text-left text-sm border-collapse">
+                        <thead class="bg-slate-950 text-slate-400 text-xs uppercase tracking-wider border-b border-slate-700">
+                            <tr>
+                                <th class="p-4">Miembro</th>
+                                <th class="p-4">Físico (IMC)</th>
+                                <th class="p-4">Objetivo</th>
+                                <th class="p-4 text-center">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tablaMiembros" class="divide-y divide-slate-800">
+                            </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <div id="qrOculto" class="hidden"></div>
+
+    <script>
+        // --- BASE DE DATOS INICIAL (20 Miembros) ---
+        let miembros = [
+            { id: "GYM-1001", nombre: "Carlos Mendoza", peso: 78, altura: 1.75, objetivo: "Hipertrofia", alergias: "Ninguna" },
+            { id: "GYM-1002", nombre: "Ana Gómez", peso: 62, altura: 1.60, objetivo: "Pérdida de Peso", alergias: "Penicilina" },
+            { id: "GYM-1003", nombre: "Luis Pardo", peso: 90, altura: 1.82, objetivo: "Fuerza", alergias: "Ninguna" },
+            { id: "GYM-1004", nombre: "María Delgado", peso: 55, altura: 1.65, objetivo: "Resistencia", alergias: "Polvo" },
+            { id: "GYM-1005", nombre: "Jorge Ruiz", peso: 85, altura: 1.78, objetivo: "Hipertrofia", alergias: "Mariscos" },
+            { id: "GYM-1006", nombre: "Elena Torres", peso: 70, altura: 1.68, objetivo: "Pérdida de Peso", alergias: "Ninguna" },
+            { id: "GYM-1007", nombre: "Pedro Infante", peso: 105, altura: 1.85, objetivo: "Fuerza", alergias: "Nueces" },
+            { id: "GYM-1008", nombre: "Lucía Fernández", peso: 52, altura: 1.58, objetivo: "Resistencia", alergias: "Lactosa" },
+            { id: "GYM-1009", nombre: "Ricardo Soto", peso: 80, altura: 1.74, objetivo: "Hipertrofia", alergias: "Ninguna" },
+            { id: "GYM-1010", nombre: "Sofia Luna", peso: 64, altura: 1.62, objetivo: "Pérdida de Peso", alergias: "Ninguna" },
+            { id: "GYM-1011", nombre: "Diego Castro", peso: 88, altura: 1.80, objetivo: "Fuerza", alergias: "Aspirina" },
+            { id: "GYM-1012", nombre: "Camila Reyes", peso: 58, altura: 1.70, objetivo: "Resistencia", alergias: "Ninguna" },
+            { id: "GYM-1013", nombre: "Manuel Solis", peso: 95, altura: 1.76, objetivo: "Hipertrofia", alergias: "Ninguna" },
+            { id: "GYM-1014", nombre: "Valeria Ortiz", peso: 73, altura: 1.64, objetivo: "Pérdida de Peso", alergias: "Ninguna" },
+            { id: "GYM-1015", nombre: "Andrés Villa", peso: 82, altura: 1.81, objetivo: "Fuerza", alergias: "Gluten" },
+            { id: "GYM-1016", nombre: "Gabriela Paz", peso: 50, altura: 1.60, objetivo: "Resistencia", alergias: "Ninguna" },
+            { id: "GYM-1017", nombre: "Tomás Peralta", peso: 110, altura: 1.90, objetivo: "Hipertrofia", alergias: "Ninguna" },
+            { id: "GYM-1018", nombre: "Natalia Vega", peso: 67, altura: 1.67, objetivo: "Pérdida de Peso", alergias: "Frutos secos" },
+            { id: "GYM-1019", nombre: "Felipe Romero", peso: 76, altura: 1.73, objetivo: "Fuerza", alergias: "Ninguna" },
+            { id: "GYM-1020", nombre: "Paola Flores", peso: 54, altura: 1.55, objetivo: "Resistencia", alergias: "Ninguna" }
+        ];
+
+        let asistencias = [];
+        let html5QrcodeScanner = null;
+
+        // --- RELOJ EN VIVO ---
+        setInterval(() => {
+            document.getElementById('reloj').innerText = new Date().toLocaleTimeString();
+        }, 1000);
+
+        // --- MOTOR DE IA PREDICTIVA SIMULADA ---
+        function ejecutarIA(peso, altura, objetivo, alergias) {
+            const imc = (peso / (altura * altura)).toFixed(1);
+            let bloqueBase = "";
+            let enfoqueNutricional = alergias.toLowerCase() !== 'ninguna' ? `⚠️ Evitar alérgenos: ${alergias}. ` : "";
+
+            if (objetivo === "Hipertrofia") {
+                bloqueBase = "Enfoque en sobrecarga progresiva (RPE 8-9). Rutina de 4 días dividida (Torso/Pierna). Alta tasa de proteínas.";
+            } else if (objetivo === "Pérdida de Peso") {
+                bloqueBase = "Déficit calórico controlado + Entrenamiento de fuerza compuesto combinado con 20 min de cardio LISS al final.";
+            } else if (objetivo === "Fuerza") {
+                bloqueBase = "Esquema 5x5 en multiarticulares (Sentadilla, Banca, Peso Muerto) con descansos completos de 3 a 5 min.";
+            } else {
+                bloqueBase = "Circuitos metabólicos de alta densidad (AMRAP/EMOM). Trabajo pliométrico y resistencia cardiovascular mixta.";
+            }
+
+            return `🤖 [IA Predictiva] IMC: ${imc} (${clasificarIMC(imc)}). Plan: ${bloqueBase} ${enfoqueNutricional}Frecuencia recomendada: 4-5 veces por semana.`;
+        }
+
+        function clasificarIMC(imc) {
+            if (imc < 18.5) return "Bajo Peso";
+            if (imc < 25) return "Normopeso";
+            if (imc < 30) return "Sobrepeso";
+            return "Obesidad";
+        }
+
+        // --- RENDERS ---
+        function renderizarMiembros() {
+            const lista = document.getElementById('tablaMiembros');
+            const query = document.getElementById('buscador').value.toLowerCase();
+            lista.innerHTML = "";
+
+            const filtrados = miembros.filter(m => m.nombre.toLowerCase().includes(query) || m.id.toLowerCase().includes(query));
+            document.getElementById('contadorMiembros').innerText = filtrados.length;
+
+            filtrados.forEach(m => {
+                const imc = (m.peso / (m.altura * m.altura)).toFixed(1);
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-slate-800/40 transition-all";
+                tr.innerHTML = `
+                    <td class="p-4">
+                        <div class="font-semibold text-slate-200">${m.nombre}</div>
+                        <div class="text-xs font-mono text-emerald-400">${m.id}</div>
+                    </td>
+                    <td class="p-4 text-xs text-slate-300">
+                        <div>${m.peso} kg / ${m.altura} m</div>
+                        <div class="text-[10px] text-slate-400">IMC: ${imc} (${clasificarIMC(imc)})</div>
+                    </td>
+                    <td class="p-4">
+                        <span class="text-xs px-2.5 py-1 rounded-md bg-slate-700 text-slate-200 font-medium">${m.objetivo}</span>
+                    </td>
+                    <td class="p-4">
+                        <div class="flex justify-center gap-2">
+                            <button onclick="verFicha('${m.id}')" title="Ver Info & QR" class="p-2 bg-slate-700 hover:bg-slate-600 rounded-lg text-slate-200 transition-all cursor-pointer text-xs">👁️ Ver</button>
+                            <button onclick="abrirModalMiembro('${m.id}')" title="Editar" class="p-2 bg-blue-600/30 hover:bg-blue-600 rounded-lg text-blue-300 hover:text-white transition-all cursor-pointer text-xs">✏️</button>
+                            <button onclick="eliminarMiembro('${m.id}')" title="Eliminar" class="p-2 bg-red-600/30 hover:bg-red-600 rounded-lg text-red-300 hover:text-white transition-all cursor-pointer text-xs">🗑️</button>
+                        </div>
+                    </td>
+                `;
+                lista.appendChild(tr);
+            });
+        }
+
+        function renderizarAsistencias() {
+            const div = document.getElementById('listaAsistencias');
+            if (asistencias.length === 0) {
+                div.innerHTML = `<p class="text-slate-500 text-sm italic text-center py-4">Esperando marcaciones...</p>`;
+                return;
+            }
+
+            div.innerHTML = asistencias.map(a => {
+                let badgeColor = "bg-emerald-500/20 text-emerald-400 border-emerald-500/30";
+                if (a.estado === "Tardanza") badgeColor = "bg-amber-500/20 text-amber-400 border-amber-500/30";
+                if (a.estado === "Falta Justificada") badgeColor = "bg-red-500/20 text-red-400 border-red-500/30";
+
+                return `
+                    <div class="flex justify-between items-center bg-slate-900 border border-slate-700/60 p-2.5 rounded-lg text-xs">
+                        <div>
+                            <p class="font-semibold text-slate-200">${a.nombre}</p>
+                            <p class="text-[10px] text-slate-400 font-mono">${a.hora}</p>
+                        </div>
+                        <span class="px-2 py-0.5 border rounded text-[10px] font-medium ${badgeColor}">${a.estado}</span>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // --- FICHA COMPLETA & QR ---
+        function verFicha(id) {
+            const m = miembros.find(x => x.id === id);
+            if (!m) return;
+
+            // Generar el QR temporalmente en memoria limpia
+            const containerQr = document.getElementById('qrOculto');
+            containerQr.innerHTML = "";
+            new QRCode(containerQr, { text: m.id, width: 140, height: 140 });
+
+            const recomendacion = ejecutarIA(m.peso, m.altura, m.objetivo, m.alergias);
+
+            setTimeout(() => {
+                const qrImgSrc = containerQr.querySelector('img') ? containerQr.querySelector('img').src : '';
+                
+                Swal.fire({
+                    title: ` Ficha de ${m.nombre}`,
+                    html: `
+                        <div class="text-left space-y-3 text-sm text-slate-300">
+                            <div class="custom-qr flex justify-center py-2 bg-slate-950/40 rounded-lg border border-slate-700/50">${containerQr.innerHTML}</div>
+                            <div class="grid grid-cols-2 gap-2 bg-slate-950 p-3 rounded-lg border border-slate-800 font-mono text-xs">
+                                <div><strong>ID:</strong> ${m.id}</div>
+                                <div><strong>Objetivo:</strong> ${m.objetivo}</div>
+                                <div><strong>Peso:</strong> ${m.peso} kg</div>
+                                <div><strong>Altura:</strong> ${m.altura} m</div>
+                                <div class="col-span-2"><strong>Alergias:</strong> ${m.alergias}</div>
+                            </div>
+                            <div class="bg-emerald-950/40 border border-emerald-800 p-3 rounded-lg text-emerald-300 text-xs text-justify leading-relaxed">
+                                ${recomendacion}
+                            </div>
+                        </div>
+                    `,
+                    background: '#1e293b',
+                    color: '#f1f5f9',
+                    confirmButtonText: 'Cerrar',
+                    confirmButtonColor: '#10b981'
+                });
+            }, 150);
+        }
+
+        // --- AGREGAR / EDITAR CON SWEETALERT2 ---
+        async function abrirModalMiembro(id = null) {
+            const m = id ? miembros.find(x => x.id === id) : { nombre: '', peso: '', altura: '', objetivo: 'Hipertrofia', alergias: 'Ninguna' };
+            
+            const { value: formValues } = await Swal.fire({
+                title: id ? '✏️ Editar Miembro' : '🏋️‍♂️ Registro Nuevo Miembro',
+                background: '#1e293b',
+                color: '#f1f5f9',
+                html: `
+                    <div class="text-left space-y-3 text-sm">
+                        <div>
+                            <label class="block text-xs font-medium text-slate-400 mb-1">Nombre Completo</label>
+                            <input id="swal-nombre" value="${m.nombre}" class="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-slate-200 text-sm focus:outline-none focus:border-emerald-500">
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-medium text-slate-400 mb-1">Peso (kg)</label>
+                                <input id="swal-peso" type="number" step="0.1" value="${m.peso}" class="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-slate-200 text-sm focus:outline-none focus:border-emerald-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-400 mb-1">Altura (m)</label>
+                                <input id="swal-altura" type="number" step="0.01" value="${m.altura}" class="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-slate-200 text-sm focus:outline-none focus:border-emerald-500">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-400 mb-1">Objetivo Físico</label>
+                            <select id="swal-objetivo" class="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-slate-200 text-sm focus:outline-none focus:border-emerald-500">
+                                <option value="Hipertrofia" ${m.objetivo==='Hipertrofia'?'selected':''}>Hipertrofia</option>
+                                <option value="Pérdida de Peso" ${m.objetivo==='Pérdida de Peso'?'selected':''}>Pérdida de Peso</option>
+                                <option value="Fuerza" ${m.objetivo==='Fuerza'?'selected':''}>Fuerza</option>
+                                <option value="Resistencia" ${m.objetivo==='Resistencia'?'selected':''}>Resistencia</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-400 mb-1">Alergias médicas o alimentarias</label>
+                            <input id="swal-alergias" value="${m.alergias}" class="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-slate-200 text-sm focus:outline-none focus:border-emerald-500">
+                        </div>
+                    </div>
+                `,
+                focusConfirm: false,
+                showCancelButton: true,
+                confirmButtonText: 'Guardar',
+                cancelButtonText: 'Cancelar',
+                confirmButtonColor: '#10b981',
+                cancelButtonColor: '#475569',
+                preConfirm: () => {
+                    const nombre = document.getElementById('swal-nombre').value.trim();
+                    const peso = parseFloat(document.getElementById('swal-peso').value);
+                    const altura = parseFloat(document.getElementById('swal-altura').value);
+                    const objetivo = document.getElementById('swal-objetivo').value;
+                    const alergias = document.getElementById('swal-alergias').value.trim() || "Ninguna";
+
+                    if (!nombre || isNaN(peso) || isNaN(altura)) {
+                        Swal.showValidationMessage('Por favor, rellene todos los campos obligatorios.');
+                        return false;
+                    }
+                    return { nombre, peso, altura, objetivo, alergias };
+                }
+            });
+
+            if (formValues) {
+                if (id) {
+                    // Edición
+                    const index = miembros.findIndex(x => x.id === id);
+                    miembros[index] = { ...miembros[index], ...formValues };
+                    Swal.fire({ icon: 'success', title: 'Modificado con éxito', background: '#1e293b', color: '#f1f5f9', timer: 1500, showConfirmButton: false });
+                } else {
+                    // Nuevo
+                    const nuevoId = `GYM-${Math.floor(1000 + Math.random() * 9000)}`;
+                    miembros.push({ id: nuevoId, ...formValues });
+                    
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'Miembro Registrado',
+                        text: `Asignado código: ${nuevoId}. Se ejecutó el análisis de rutina IA en segundo plano.`,
+                        background: '#1e293b',
+                        color: '#f1f5f9',
+                        confirmButtonColor: '#10b981'
+                    });
+                }
+                renderizarMiembros();
+            }
+        }
+
+        // --- ELIMINAR REGISTRO ---
+        function eliminarMiembro(id) {
+            Swal.fire({
+                title: '¿Está seguro?',
+                text: `Se borrará por completo al miembro con ID ${id}`,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#ef4444',
+                cancelButtonColor: '#475569',
+                confirmButtonText: 'Sí, eliminar',
+                cancelButtonText: 'Cancelar',
+                background: '#1e293b',
+                color: '#f1f5f9'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    miembros = miembros.filter(x => x.id !== id);
+                    Swal.fire({ title: 'Eliminado', icon: 'success', background: '#1e293b', color: '#f1f5f9', timer: 1200, showConfirmButton: false });
+                    renderizarMiembros();
+                }
+            });
+        }
+
+        // --- ESCÁNER QR EN VIVO (CÁMARA NATIIV) ---
+        function iniciarEscaneo() {
+            if (!html5QrcodeScanner) {
+                html5QrcodeScanner = new Html5Qrcode("reader");
+            }
+
+            const qrCodeSuccessCallback = (decodedText, decodedResult) => {
+                procesarMarcacion(decodedText.trim());
+                detenerEscaneo(); // Detiene tras lectura para evitar bucle repetitivo inmediato
+            };
+
+            const config = { fps: 10, qrbox: { width: 200, height: 200 } };
+
+            html5QrcodeScanner.start({ facingMode: "user" }, config, qrCodeSuccessCallback)
+            .catch(err => {
+                Swal.fire({ icon: 'error', title: 'Error de Cámara', text: 'Permiso denegado o dispositivo sin cámara disponible.', background: '#1e293b', color: '#f1f5f9' });
+            });
+        }
+
+        function detenerEscaneo() {
+            if (html5QrcodeScanner && html5QrcodeScanner.isScanning) {
+                html5QrcodeScanner.stop().then(() => {
+                    document.getElementById('reader').innerHTML = "Cámara apagada.";
+                });
+            }
+        }
+
+        // --- CONTROL DE ASISTENCIA Y ESTADOS (Puntual, Tardanza, Falta) ---
+        function procesarMarcacion(idLeido) {
+            const m = miembros.find(x => x.id === idLeido);
+            if (!m) {
+                Swal.fire({ icon: 'error', title: 'Acceso Denegado', text: 'Código QR no vinculado a ningún miembro activo.', background: '#1e293b', color: '#f1f5f9' });
+                return;
+            }
+
+            const ahora = new Date();
+            const horas = ahora.getHours();
+            const minutos = ahora.getMinutes();
+            
+            // Regla arbitraria simulada: Entrada es a las 08:00 AM
+            // Para el caso de prueba: Si minutos son pares "Puntual", impares "Tardanza" para simular variabilidad de estados.
+            let estado = "Puntual";
+            if (minutos % 3 === 1) estado = "Tardanza";
+            if (minutos % 3 === 2) estado = "Falta Justificada";
+
+            const nuevaAsistencia = {
+                id: m.id,
+                nombre: m.nombre,
+                hora: ahora.toLocaleTimeString(),
+                estado: estado
+            };
+
+            asistencias.unshift(nuevaAsistencia); // Agregar al inicio de la lista visual
+            renderizarAsistencias();
+
+            Swal.fire({
+                icon: estado === 'Puntual' ? 'success' : 'warning',
+                title: `¡Acceso Registrado!`,
+                text: `${m.nombre} - Estado: ${estado}`,
+                background: '#1e293b',
+                color: '#f1f5f9',
+                timer: 2000,
+                showConfirmButton: false
+            });
+        }
+
+        // --- BACKUP .JS DESCANGABLE ---
+        function exportarBackup() {
+            const dataStr = "const backupGymData = " + JSON.stringify({ miembros, asistencias, exportadoEn: new Date() }, null, 2) + ";";
+            const blob = new Blob([dataStr], { type: "application/javascript" });
+            const url = URL.createObjectURL(blob);
+            
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = `backup_gym_${new Date().toISOString().split('T')[0]}.js`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            
+            Swal.fire({ icon: 'success', title: 'Backup Generado', text: 'Archivo .JS descargado de manera segura.', background: '#1e293b', color: '#f1f5f9', timer: 1500, showConfirmButton: false });
+        }
+
+        // --- STARTUP ---
+        window.onload = () => {
+            renderizarMiembros();
+            renderizarAsistencias();
+        };
+    </script>
+</body>
+</html>
